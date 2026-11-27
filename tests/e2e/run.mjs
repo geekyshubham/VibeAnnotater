@@ -59,6 +59,12 @@ check('page-script clicks cannot drive the toolbar', (await isInspecting()) === 
 // 1. Precision: pointer-events:none label inside button
 await startInspect();
 check('inspection started', (await isInspecting()) === 1);
+await page.evaluate(() => {
+  for (const t of [window, document]) t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  window.log.length = 0;
+});
+await page.waitForTimeout(100);
+check('page-script Escape cannot exit annotate mode', (await isInspecting()) === 1);
 let p = await center('#iconBtn .label');
 await page.mouse.move(p.x, p.y);
 await page.waitForTimeout(100);
@@ -95,6 +101,14 @@ await page.screenshot({ path: path.join(OUT, '1-chat-hover.png') });
 await page.mouse.click(p.x, p.y);
 await shadow('.vibe-popover .vibe-textarea').waitFor({ timeout: 3000 });
 await page.keyboard.type('Make the chat greeting friendlier');
+await page.evaluate(() => {
+  const ev = { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true, composed: true };
+  document.dispatchEvent(new KeyboardEvent('keydown', ev));
+  const ta = document.getElementById('vibeannotater-root').shadowRoot.querySelector('.vibe-popover .vibe-textarea');
+  ta.dispatchEvent(new KeyboardEvent('keydown', ev));
+});
+await page.waitForTimeout(200);
+check('page-script ⌘↩ cannot save the annotation', (await shadow('.vibe-popover .vibe-textarea').count()) === 1);
 await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter');
 await page.waitForTimeout(400);
 check('single annotation saved (badge rendered)', (await shadow('.vibe-badge:not(.vibe-badge--member)').count()) >= 1);

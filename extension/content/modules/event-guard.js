@@ -122,13 +122,14 @@ var VibeEventGuard = (() => {
   // must also listen on the shadow root. Returns an unsubscribe function.
   function listen(type, fn, options) {
     const root = host && host.shadowRoot;
-    document.addEventListener(type, fn, options);
-    if (root) root.addEventListener(type, fn, options);
+    const guarded = (e) => { if (allowed(e)) fn(e); };
+    document.addEventListener(type, guarded, options);
+    if (root) root.addEventListener(type, guarded, options);
     return () => {
-      document.removeEventListener(type, fn, options);
-      if (root) root.removeEventListener(type, fn, options);
+      document.removeEventListener(type, guarded, options);
+      if (root) root.removeEventListener(type, guarded, options);
     };
   }
 
-  return { setHost, listen, guardRoot, click, dispatch, ISOLATED_TYPES };
+  return { setHost, listen, guardRoot, click, dispatch, isAllowed: allowed, ISOLATED_TYPES };
 })();

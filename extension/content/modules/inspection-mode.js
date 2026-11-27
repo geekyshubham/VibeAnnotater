@@ -203,6 +203,7 @@ var VibeInspectionMode = (() => {
   }
 
   function onPointerMove(e) {
+    if (!VibeEventGuard.isAllowed(e)) return;
     if (gesture) { onGestureMove(e); return; }
     if (!eventFromPage(e)) return;
     handleHover(e.clientX, e.clientY);
@@ -218,6 +219,7 @@ var VibeInspectionMode = (() => {
   }
 
   function onPointerDown(e) {
+    if (!VibeEventGuard.isAllowed(e)) return;
     if (!eventFromPage(e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -226,10 +228,12 @@ var VibeInspectionMode = (() => {
   }
 
   function onPointerUp(e) {
+    if (!VibeEventGuard.isAllowed(e)) return;
     if (gesture) onGestureUp(e);
   }
 
   function onWheel(e) {
+    if (!VibeEventGuard.isAllowed(e)) return;
     if (!e.altKey || !focusTarget) return;
     if (!eventFromPage(e)) return;
     e.preventDefault();
@@ -244,6 +248,7 @@ var VibeInspectionMode = (() => {
   }
 
   function onKeyDown(e) {
+    if (!VibeEventGuard.isAllowed(e)) return;
     if (!listening || e.__vibeHandled) return;
     const origin = e.composedPath ? e.composedPath()[0] : e.target;
     if (isEditable(origin)) return;
