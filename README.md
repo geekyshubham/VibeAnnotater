@@ -198,9 +198,9 @@ Data is stored in `~/.vibeannotater/annotations.json`. See [`server/README.md`](
 The MCP server listens on `127.0.0.1` only, has no CORS and makes no outbound network calls. It rejects:
 
 - requests whose `Host` header isn't `127.0.0.1:3856`, `localhost:3856` or `[::1]:3856` (blocks DNS rebinding);
-- any browser request whose `Origin` isn't VibeAnnotater itself (`chrome-extension://jgdoclppmejkdiliagfpoknpgjoggkma`), so neither websites nor other extensions can read or write annotations.
+- any browser request whose `Origin` isn't VibeAnnotater itself (the Chrome Web Store build `iogjdfjigppbpciboafolnomikgaejom`, or the unpacked build `jgdoclppmejkdiliagfpoknpgjoggkma`), so neither websites nor other extensions can read or write annotations.
 
-Agents and the CLI send no `Origin` and work as normal. The extension ID is fixed by the `key` in `manifest.json`; for the Chrome Web Store build or your own key, start the server with `VIBEANNOTATER_EXTENSION_ID=<id>` (comma-separate several IDs). `./scripts/package-extension.sh` also writes a `-webstore.zip` without the `key` field, ready to upload.
+Agents and the CLI send no `Origin` and work as normal. The extension ID is fixed by the `key` in `manifest.json`; if you build with your own key, start the server with `VIBEANNOTATER_EXTENSION_ID=<id>` (comma-separate several IDs). `./scripts/package-extension.sh` also writes a `-webstore.zip` without the `key` field, ready to upload.
 
 In the extension:
 
