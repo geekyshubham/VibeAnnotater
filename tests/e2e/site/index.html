@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>VibeAnnotater fixture</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 160px); gap: 16px; margin-top: 20px; }
+  .card { border: 1px solid #ccc; padding: 12px; height: 60px; }
+  .icon-btn { padding: 10px 16px; }
+  .icon-btn svg { pointer-events: none; }
+  .icon-btn .label { pointer-events: none; }
+  #chat { position: fixed; right: 20px; bottom: 20px; width: 260px; height: 200px; background: #fff; border: 1px solid #333; z-index: 2147483647; }
+  #chat .msg { padding: 8px; }
+  #trapModal { position: fixed; inset: 100px 300px auto auto; width: 300px; background: #eef; padding: 20px; z-index: 9999999; display: none; }
+  dialog { width: 300px; }
+  #assets { border-collapse: collapse; margin-top: 16px; }
+  #assets td { padding: 12px 16px; border-top: 1px solid #ddd; }
+  #assets tr { position: relative; }
+  .stretch::after { content: ''; position: absolute; inset: 0; }
+</style>
+</head>
+<body>
+  <h1 id="title">Fixture</h1>
+  <table id="assets"><tr id="assetRow"><td id="nameCell"><a href="#" class="stretch" id="assetLink">example.test</a></td><td id="statusCell">Verified</td><td id="sourceCell">Added manually</td></tr></table>
+  <button class="icon-btn" id="iconBtn"><svg width="16" height="16"><circle cx="8" cy="8" r="6"/></svg><span class="label">Icon label</span></button>
+  <button id="openDialog">Open dialog</button>
+  <button id="openTrap">Open trap modal</button>
+  <div class="grid" id="grid">
+    <div class="card" id="c1">Card 1</div>
+    <div class="card" id="c2">Card 2</div>
+    <div class="card" id="c3">Card 3</div>
+    <div class="card" id="c4">Card 4</div>
+    <div class="card" id="c5">Card 5</div>
+    <div class="card" id="c6">Card 6</div>
+  </div>
+  <iframe id="xframe" src="data:text/html,<p style='font:20px sans-serif'>cross-origin frame</p>" style="width:300px;height:120px;margin-top:20px;border:1px solid #999"></iframe>
+
+  <dialog id="dlg"><p id="dlgText">Native modal dialog content</p><button id="dlgBtn">Inside dialog</button></dialog>
+
+  <div id="trapModal" role="dialog"><p id="trapText">Focus-trapped modal</p><input id="trapInput"></div>
+
+  <script>
+    window.log = [];
+    document.getElementById('openDialog').addEventListener('click', () => document.getElementById('dlg').showModal());
+    const trap = document.getElementById('trapModal');
+    document.getElementById('openTrap').addEventListener('click', (e) => {
+      e.stopPropagation();
+      trap.style.display = 'block';
+      document.getElementById('trapInput').focus();
+    });
+    // Outside-click dismissal (capture phase, like Headless UI)
+    document.addEventListener('pointerdown', (e) => {
+      if (trap.style.display === 'block' && !trap.contains(e.target)) { trap.style.display = 'none'; window.log.push('trap-closed-outside'); }
+    }, true);
+    // Focus trap
+    document.addEventListener('focusin', (e) => {
+      if (trap.style.display === 'block' && !trap.contains(e.target)) { document.getElementById('trapInput').focus(); window.log.push('focus-stolen'); }
+    });
+    // Page hotkey that should not fire while typing in the annotation box
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { trap.style.display = 'none'; window.log.push('page-escape'); }
+    });
+    // Chat widget appended late with max z-index
+    setTimeout(() => {
+      const chat = document.createElement('div');
+      chat.id = 'chat';
+      chat.innerHTML = '<div class="msg" id="chatMsg">Hi! How can we help?</div>';
+      document.body.appendChild(chat);
+    }, 300);
+  </script>
+</body>
+</html>

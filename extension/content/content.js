@@ -1,0 +1,348 @@
+// VibeAnnotater — Entry Point
+// Orchestrates all modules loaded via manifest.json content_scripts
+// Modules are loaded in order and share execution context (no build step)
+
+(async function VibeAnnotater() {
+  'use strict';
+
+  // --- State ---
+  let annotations = [];
+  let localSaveCount = 0;
+
+  // --- Initialize all modules ---
+  async function init() {
+    // 1. Shadow host + styles
+    VibeShadowHost.init();
+
+    // 1b. Restore hidden state (user explicitly closed overlay)
+    if (await VibeAPI.getOverlayHidden()) {
+      VibeShadowHost.getHost().style.display = 'none';
+    }
+
+    // 2. Theme
+    await VibeThemeManager.init();
+
+    // 3. API bridge is stateless, no init needed
+
+    // 4. Load annotations
+    annotations = await VibeAPI.loadAnnotations();
+
+    // 5. Initialize modules
+    VibeBadgeManager.init();
+    VibeSelection.init();
+    VibeInspectionMode.init();
+    VibeAnnotationPopover.init();
+    await VibeToolbar.init();
+
+    // 6. Set up message listener (popup ↔ content)
+    setupMessageListener();
+
+    // 7. Set up storage listener for external changes
+    setupStorageListener();
+
+    // 7b. Set up SPA route change detection
+    setupRouteChangeDetection();
+
+    // 8. Set up keyboard shortcuts
+    setupKeyboardShortcuts();
+
+    // 9. Wire up annotation lifecycle events
+    setupAnnotationEvents();
+
+    // 10. Wait for hydration, then show badges
+    waitForHydrationAndShowAnnotations();
+  }
+
+  // --- Message listener (popup communication) ---
+  function setupMessageListener() {
+    chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+      switch (request.action) {
+        case 'startAnnotationMode':
+          VibeEvents.emit('inspection:start');
+          sendResponse({ success: true });
+          break;
+
+        case 'stopAnnotationMode':
+          VibeEvents.emit('inspection:stop');
+          sendResponse({ success: true });
+          break;
+
+        case 'getAnnotationModeStatus':
+          sendResponse({ success: true, isAnnotationMode: VibeInspectionMode.isActive() });
+          break;
+
+        case 'toggleOverlay':
+          VibeShadowHost.toggle();
+          sendResponse({ success: true, visible: VibeShadowHost.isVisible() });
+          break;
+
+        case 'getOverlayState':
+          sendResponse({ success: true, visible: VibeShadowHost.isVisible() });
+          break;
+
+        case 'toggleAnnotate':
+          if (VibeInspectionMode.isActive()) {
+            VibeEvents.emit('inspection:stop');
+          } else {
+            VibeEvents.emit('inspection:start');
+          }
+          sendResponse({ success: true });
+          break;
+
+        case 'highlightAnnotation':
+          VibeBadgeManager.highlightElement(request.annotation);
+          sendResponse({ success: true });
+          break;
+
+        case 'targetAnnotationElement':
+          VibeBadgeManager.targetBadge(request.annotation?.id);
+          sendResponse({ success: true });
+          break;
+
+        case 'annotationsUpdated':
+          // Server sync detected changes (e.g. MCP deletion) — reload from storage
+          VibeAPI.loadAnnotations().then(fresh => {
+            annotations = fresh;
+            VibeEvents.emit('annotations:render', annotations);
+          });
+          sendResponse({ success: true });
+          break;
+
+        default:
+          sendResponse({ success: false, error: 'Unknown action' });
+      }
+      return true;
+    });
+  }
+
+  // --- SPA route change detection ---
+  function setupRouteChangeDetection() {
+    let currentURL = window.location.href;
+
+    function onRouteChange() {
+      const newURL = window.location.href;
+      if (newURL === currentURL) return;
+      currentURL = newURL;
+      console.log('[Vibe] SPA route change detected:', newURL);
+      reloadAnnotationsForCurrentRoute();
+    }
+
+    // Back/forward navigation
+    window.addEventListener('popstate', onRouteChange);
+
+    // Hash-based routers
+    window.addEventListener('hashchange', onRouteChange);
+
+    // Poll for URL changes caused by pushState/replaceState.
+    // Content scripts run in an isolated world so we can't monkey-patch
+    // the page's history object, and inline script injection gets blocked
+    // by CSP on many sites. Polling is reliable regardless of CSP or framework.
+    setInterval(onRouteChange, 300);
+  }
+
+  async function reloadAnnotationsForCurrentRoute() {
+    annotations = await VibeAPI.loadAnnotations();
+    badgesShown = false;
+    VibeBadgeManager.clearAll();
+    // Immediately update toolbar count so it doesn't show stale numbers
+    VibeEvents.emit('badges:rendered', { count: 0, total: annotations.length });
+
+    // Wait briefly for new route's DOM to render, then show badges
+    waitForDOMStability(() => {
+      badgesShown = true;
+      showAnnotationsWithRetry();
+    });
+  }
+
+  // --- Storage listener ---
+  function setupStorageListener() {
+    VibeAPI.onAnnotationsChanged((allAnnotations) => {
+      if (localSaveCount > 0) {
+        localSaveCount--;
+        return;
+      }
+      annotations = (allAnnotations || []).filter(a => a.url === window.location.href);
+      VibeEvents.emit('annotations:render', annotations);
+    });
+  }
+
+  // --- Keyboard shortcuts ---
+  function setupKeyboardShortcuts() {
+    let customShortcut = null;
+
+    // Load custom shortcut from storage
+    VibeAPI.getCustomShortcut().then(s => { customShortcut = s; });
+
+    // Listen for storage changes to update live
+    chrome.storage.onChanged.addListener((changes, ns) => {
+      if (ns === 'local' && changes.vibeCustomShortcut) {
+        customShortcut = changes.vibeCustomShortcut.newValue || null;
+      }
+    });
+
+    VibeEventGuard.listen('keydown', (e) => {
+      // Custom shortcut — toggle annotation mode
+      if (customShortcut && matchesShortcut(e, customShortcut)) {
+        e.preventDefault();
+        if (VibeInspectionMode.isActive()) {
+          VibeEvents.emit('inspection:stop');
+        } else {
+          VibeEvents.emit('inspection:start');
+        }
+      }
+    });
+  }
+
+  function matchesShortcut(e, shortcut) {
+    return e.key === shortcut.key
+      && e.ctrlKey === !!shortcut.ctrlKey
+      && e.metaKey === !!shortcut.metaKey
+      && e.shiftKey === !!shortcut.shiftKey
+      && e.altKey === !!shortcut.altKey;
+  }
+
+  // --- Annotation lifecycle ---
+  function setupAnnotationEvents() {
+    // New annotation saved
+    VibeEvents.on('annotation:saved', ({ annotation, element }) => {
+      localSaveCount++;
+      // Deduplicate — storage listener may have already added it
+      if (!annotations.some(a => a.id === annotation.id)) {
+        annotations.push(annotation);
+      }
+      // Re-render all badges to get consistent numbering
+      VibeEvents.emit('annotations:render', annotations);
+    });
+
+    // Annotation updated
+    VibeEvents.on('annotation:updated', ({ id, comment, pending_changes, updates: extra }) => {
+      localSaveCount++;
+      const idx = annotations.findIndex(a => a.id === id);
+      if (idx !== -1) {
+        const updates = { ...(extra || {}), comment, updated_at: new Date().toISOString() };
+        if (pending_changes !== undefined) updates.pending_changes = pending_changes;
+        annotations[idx] = { ...annotations[idx], ...updates };
+        if (extra && extra.elements) VibeEvents.emit('annotations:render', annotations);
+      }
+    });
+
+    // Annotation deleted
+    VibeEvents.on('annotation:deleted', ({ id }) => {
+      localSaveCount++;
+      annotations = annotations.filter(a => a.id !== id);
+      // Re-render to update numbering
+      VibeEvents.emit('annotations:render', annotations);
+    });
+
+    // All annotations cleared
+    VibeEvents.on('annotations:cleared', ({ count } = {}) => {
+      // Each delete triggers a storage change; suppress all of them
+      localSaveCount += count || annotations.length || 1;
+      VibeBadgeManager.clearAll(annotations);
+      annotations = [];
+      VibeEvents.emit('badges:rendered', { count: 0, total: 0 });
+    });
+  }
+
+  // --- Hydration waiting (framework support) ---
+  let badgesShown = false;
+  function waitForHydrationAndShowAnnotations() {
+    const showBadges = () => {
+      if (badgesShown) return;
+      badgesShown = true;
+      showAnnotationsWithRetry();
+    };
+
+    if (document.readyState === 'complete') {
+      waitForDOMStability(showBadges);
+    } else {
+      window.addEventListener('load', () => waitForDOMStability(showBadges), { once: true });
+    }
+
+    // Fallback
+    setTimeout(showBadges, 8000);
+  }
+
+  function waitForDOMStability(callback) {
+    let stabilityTimer;
+    let mutationCount = 0;
+    const maxMutations = 10;
+    const stabilityDelay = 1500;
+
+    const observer = new MutationObserver(() => {
+      mutationCount++;
+      clearTimeout(stabilityTimer);
+      if (mutationCount > maxMutations) {
+        observer.disconnect();
+        setTimeout(callback, 500);
+        return;
+      }
+      stabilityTimer = setTimeout(() => { observer.disconnect(); callback(); }, stabilityDelay);
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true });
+    stabilityTimer = setTimeout(() => { observer.disconnect(); callback(); }, stabilityDelay);
+  }
+
+  let lazyObserver = null;
+  function showAnnotationsWithRetry(maxAttempts = 5, delay = 500) {
+    // Clean up previous lazy observer
+    if (lazyObserver) { lazyObserver.disconnect(); lazyObserver = null; }
+
+    let attempts = 0;
+    const tryShow = () => {
+      attempts++;
+      VibeEvents.emit('annotations:render', annotations);
+      const found = VibeBadgeManager.getCount();
+      if (found < annotations.length && attempts < maxAttempts) {
+        setTimeout(tryShow, delay);
+      }
+      // After retries exhausted, if still missing badges, watch for lazy-loaded content
+      if (attempts >= maxAttempts && found < annotations.length) {
+        startLazyElementObserver();
+      }
+    };
+    tryShow();
+  }
+
+  // Persistent observer for code-split / lazy-loaded components that arrive late
+  function startLazyElementObserver() {
+    if (lazyObserver) lazyObserver.disconnect();
+
+    let debounceTimer = null;
+    lazyObserver = new MutationObserver(() => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        VibeEvents.emit('annotations:render', annotations);
+        const found = VibeBadgeManager.getCount();
+        // All badges found — stop watching
+        if (found >= annotations.length) {
+          lazyObserver.disconnect();
+          lazyObserver = null;
+          console.log('[Vibe] All badges resolved via lazy observer');
+        }
+      }, 300);
+    });
+
+    lazyObserver.observe(document.body, { childList: true, subtree: true });
+
+    // Safety: stop after 30s to avoid indefinite observation
+    setTimeout(() => {
+      if (lazyObserver) {
+        lazyObserver.disconnect();
+        lazyObserver = null;
+      }
+    }, 30000);
+  }
+
+  // --- Boot ---
+  function safeBoot() {
+    init().catch(err => console.error('[Vibe] Init failed:', err));
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', safeBoot);
+  } else {
+    safeBoot();
+  }
+})();

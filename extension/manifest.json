@@ -1,0 +1,121 @@
+{
+  "manifest_version": 3,
+  "name": "VibeAnnotater",
+  "version": "1.0.0",
+  "description": "Precise visual annotations for local dev: pick, multi-select, box or lasso elements (even in modals and chat widgets) and copy agent-ready prompts.",
+  "author": "Shubham Takankhar",
+  "homepage_url": "https://geekyshubham.github.io/VibeAnnotater/",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "https://localhost/*",
+    "http://127.0.0.1/*",
+    "https://127.0.0.1/*",
+    "http://0.0.0.0/*",
+    "https://0.0.0.0/*",
+    "http://*.local/*",
+    "https://*.local/*",
+    "http://*.test/*",
+    "https://*.test/*",
+    "http://*.localhost/*",
+    "https://*.localhost/*",
+    "file:///*"
+  ],
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "32": "assets/icons/icon32.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "action": {
+    "default_title": "VibeAnnotater",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost/*",
+        "https://localhost/*",
+        "http://127.0.0.1/*",
+        "https://127.0.0.1/*",
+        "http://0.0.0.0/*",
+        "https://0.0.0.0/*",
+        "http://*.local/*",
+        "https://*.local/*",
+        "http://*.test/*",
+        "https://*.test/*",
+        "http://*.localhost/*",
+        "https://*.localhost/*",
+        "file:///*"
+      ],
+      "js": [
+        "content/modules/event-guard.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "http://localhost/*",
+        "https://localhost/*",
+        "http://127.0.0.1/*",
+        "https://127.0.0.1/*",
+        "http://0.0.0.0/*",
+        "https://0.0.0.0/*",
+        "http://*.local/*",
+        "https://*.local/*",
+        "http://*.test/*",
+        "https://*.test/*",
+        "http://*.localhost/*",
+        "https://*.localhost/*",
+        "file:///*"
+      ],
+      "js": [
+        "content/modules/event-bus.js",
+        "content/modules/styles.js",
+        "content/modules/shadow-host.js",
+        "content/modules/theme-manager.js",
+        "content/modules/api-bridge.js",
+        "content/modules/shadow-dom-utils.js",
+        "content/modules/element-context.js",
+        "content/modules/element-picker.js",
+        "content/modules/prompt-format.js",
+        "content/modules/selection.js",
+        "content/modules/badge-manager.js",
+        "content/modules/inspection-mode.js",
+        "content/modules/annotation-popover.js",
+        "content/modules/floating-toolbar.js",
+        "content/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-annotate": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Comma",
+        "mac": "Command+Shift+Comma"
+      },
+      "description": "Toggle annotation mode"
+    }
+  },
+  "background": {
+    "service_worker": "background/background.js"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "assets/icons/icon-hq.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}
