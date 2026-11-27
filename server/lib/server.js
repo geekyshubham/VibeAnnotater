@@ -62,12 +62,14 @@ class LocalAnnotationsServer {
     });
     // Only the VibeAnnotater extension and non-browser clients (MCP agents, CLI) may call the API;
     // web pages and other extensions are rejected.
-    const envId = process.env.VIBEANNOTATER_EXTENSION_ID;
-    const extensionId = envId && /^[a-p]{32}$/.test(envId) ? envId : 'jgdoclppmejkdiliagfpoknpgjoggkma';
-    const extensionOrigin = `chrome-extension://${extensionId}`;
+    const extensionIds = new Set(['jgdoclppmejkdiliagfpoknpgjoggkma', 'iogjdfjigppbpciboafolnomikgaejom']);
+    for (const id of String(process.env.VIBEANNOTATER_EXTENSION_ID || '').split(',')) {
+      if (/^[a-p]{32}$/.test(id.trim())) extensionIds.add(id.trim());
+    }
+    const extensionOrigins = new Set([...extensionIds].map(id => `chrome-extension://${id}`));
     this.app.use((req, res, next) => {
       const origin = req.headers.origin;
-      if (origin && origin !== extensionOrigin) {
+      if (origin && !extensionOrigins.has(origin)) {
         return res.status(403).json({ error: 'Forbidden origin' });
       }
       next();

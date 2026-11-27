@@ -14,7 +14,7 @@ Without `npm link`, replace `vibeannotater-server` below with `node bin/cli.js`.
 
 ## Usage
 
-Browser requests are accepted only from the VibeAnnotater extension (`chrome-extension://jgdoclppmejkdiliagfpoknpgjoggkma`). If you load a build signed with your own manifest `key`, set `VIBEANNOTATER_EXTENSION_ID` to its ID before starting the server.
+Browser requests are accepted only from the VibeAnnotater extension (`chrome-extension://jgdoclppmejkdiliagfpoknpgjoggkma`). If you load a build signed with your own manifest `key`, or the Chrome Web Store build, set `VIBEANNOTATER_EXTENSION_ID` to its ID (comma-separate several) before starting the server.
 
 ### Start the server
 
