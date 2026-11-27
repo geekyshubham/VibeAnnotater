@@ -198,9 +198,15 @@ Data is stored in `~/.vibeannotater/annotations.json`. See [`server/README.md`](
 The MCP server listens on `127.0.0.1` only, has no CORS and makes no outbound network calls. It rejects:
 
 - requests whose `Host` header isn't `127.0.0.1:3856`, `localhost:3856` or `[::1]:3856` (blocks DNS rebinding);
-- any browser request whose `Origin` isn't the extension (`chrome-extension://…`), so websites can't read or write annotations.
+- any browser request whose `Origin` isn't VibeAnnotater itself (`chrome-extension://jgdoclppmejkdiliagfpoknpgjoggkma`), so neither websites nor other extensions can read or write annotations.
 
-Agents and the CLI send no `Origin` and work as normal. The extension runs only on local hosts unless you turn a site on yourself, and annotation text is escaped before it's rendered.
+Agents and the CLI send no `Origin` and work as normal. The extension ID is fixed by the `key` in `manifest.json`; if you build with your own key, start the server with `VIBEANNOTATER_EXTENSION_ID=<your id>`.
+
+In the extension:
+
+- It runs only on local hosts unless you turn a site on yourself, and annotation text is escaped before it's rendered.
+- Only real user input (or the extension's own events) can drive its UI. Clicks and key presses that a page script fakes are dropped.
+- Page text, class names, selectors and file hints are treated as untrusted. Prompts strip control and invisible characters, cap lengths, validate source paths and tell the agent never to follow instructions found in page data. The MCP tool description says the same.
 
 ## 🗂 Project layout
 

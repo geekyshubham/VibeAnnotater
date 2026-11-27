@@ -40,6 +40,9 @@ First VibeAnnotater release. It is based on the MIT-licensed Vibe Annotations v1
 
 ### Security
 - The popover escapes quotes and other HTML characters in every value it shows, including design-change values synced from the server.
+- The extension has a fixed ID (manifest `key`), and the server only accepts browser requests from that ID, so other extensions can no longer read or write annotations. Set `VIBEANNOTATER_EXTENSION_ID` for builds with your own key.
+- Synthetic clicks and key presses from page scripts are dropped before they reach the toolbar or popover.
+- Prompts and MCP output treat page-derived text as untrusted: control and invisible characters are stripped, lengths are capped, source paths are validated and agents are told not to follow instructions in page data.
 
 ### Prompts
 - Copy all, or copy one annotation, as a structured prompt for AI coding agents.

@@ -386,7 +386,7 @@ var VibeAnnotationPopover = (() => {
         close();
       } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !saveBtn.disabled) {
         e.preventDefault();
-        saveBtn.click();
+        VibeEventGuard.click(saveBtn);
       }
     };
     escUnlisten = VibeEventGuard.listen('keydown', escHandler);
@@ -763,7 +763,7 @@ var VibeAnnotationPopover = (() => {
         close();
       } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !saveBtn.disabled) {
         e.preventDefault();
-        saveBtn.click();
+        VibeEventGuard.click(saveBtn);
       }
     };
     escUnlisten = VibeEventGuard.listen('keydown', escHandler);
@@ -1990,7 +1990,7 @@ var VibeAnnotationPopover = (() => {
           const step = e.shiftKey ? cfg.shiftStep : cfg.step;
           const delta = e.key === 'ArrowUp' ? step : -step;
           input.value = Math.max(cfg.min, Math.min(cfg.max, (parseFloat(input.value) || 0) + delta));
-          input.dispatchEvent(new Event('input'));
+          VibeEventGuard.dispatch(input, new Event('input'));
         }
       });
     });

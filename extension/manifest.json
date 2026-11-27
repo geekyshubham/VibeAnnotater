@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqkQDj7wncX73xHbO+KD7ib6LFPQ1nN1uve+z1vI7fw5AkfHEyEB2Mx36Yca2/typJzgz3vG2Xxnfkt9K5lXeyLTi6J0Pez0NltqTZCFAaf/KR+/W+FnkxYxUoj6boCPr27FxHXYD5yG9PldU0ZLO5B8JWUJqoqvOYUe2LSMMJZ9hGJ4Qx8Dh3whsdd4db/tspSL76lLialGryacZR2h7pQ6Rrra/G/Iqg1pLLFD6ufdD/ktMfd79IGyPW70X3LptXg4t2JyTSczDZNL6AWkUFPoFoVDzaB0SqXZ2S3Wi7zGKIoCUkWqt2JQZ9uiiCRTtiu3ky45EX0gD1uXDYWAMpwIDAQAB",
   "name": "VibeAnnotater",
   "version": "1.0.0",
   "description": "Precise visual annotations for local dev: pick, multi-select, box or lasso elements (even in modals and chat widgets) and copy agent-ready prompts.",

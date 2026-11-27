@@ -46,6 +46,16 @@ const log = () => page.evaluate(() => window.log.slice());
 
 check('host is in top layer', await page.evaluate(() => document.getElementById('vibeannotater-root').matches(':popover-open')));
 
+const [sw] = ctx.serviceWorkers().length ? ctx.serviceWorkers() : [await ctx.waitForEvent('serviceworker')];
+check('extension loads with its pinned ID', new URL(sw.url()).host === 'jgdoclppmejkdiliagfpoknpgjoggkma', new URL(sw.url()).host);
+await page.evaluate(() => {
+  const root = document.getElementById('vibeannotater-root').shadowRoot;
+  root.querySelector('.vibe-tb-annotate').click();
+  root.querySelector('.vibe-tb-annotate').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+});
+await page.waitForTimeout(200);
+check('page-script clicks cannot drive the toolbar', (await isInspecting()) === 0);
+
 // 1. Precision: pointer-events:none label inside button
 await startInspect();
 check('inspection started', (await isInspecting()) === 1);

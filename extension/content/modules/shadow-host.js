@@ -46,6 +46,7 @@ var VibeShadowHost = (() => {
     if (supportsPopover) hostEl.setAttribute('popover', 'manual');
 
     shadowRoot = hostEl.attachShadow({ mode: 'open' });
+    VibeEventGuard.guardRoot(shadowRoot);
 
     const styleEl = document.createElement('style');
     styleEl.textContent = VIBE_STYLES;

@@ -22,6 +22,7 @@ var VibeEventGuard = (() => {
 
   let host = null;
   const replaying = new WeakSet();
+  const own = new WeakSet();
 
   function setHost(el) {
     host = el;
@@ -59,6 +60,33 @@ var VibeEventGuard = (() => {
     }
   }
 
+  function allowed(e) {
+    return e.isTrusted || replaying.has(e) || own.has(e);
+  }
+
+  function drop(e) {
+    e.stopImmediatePropagation();
+    if (e.cancelable) e.preventDefault();
+  }
+
+  // Page scripts can reach an open shadow root; only real user input and our own events drive the UI
+  function guardRoot(root) {
+    for (const type of ISOLATED_TYPES) {
+      root.addEventListener(type, (e) => { if (!allowed(e)) drop(e); }, true);
+    }
+  }
+
+  function click(el) {
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true, composed: true });
+    own.add(ev);
+    return el.dispatchEvent(ev);
+  }
+
+  function dispatch(el, ev) {
+    own.add(ev);
+    return el.dispatchEvent(ev);
+  }
+
   function onIsolated(e) {
     if (replaying.has(e)) return;
 
@@ -67,6 +95,7 @@ var VibeEventGuard = (() => {
       return;
     }
     if (!pathIncludesHost(e)) return;
+    if (!allowed(e)) { drop(e); return; }
 
     const target = e.composedPath()[0];
     e.stopImmediatePropagation();
@@ -101,5 +130,5 @@ var VibeEventGuard = (() => {
     };
   }
 
-  return { setHost, listen, ISOLATED_TYPES };
+  return { setHost, listen, guardRoot, click, dispatch, ISOLATED_TYPES };
 })();
