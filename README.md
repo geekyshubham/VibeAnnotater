@@ -12,6 +12,7 @@ A Chrome extension plus an optional local MCP server. It still works where eleme
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-d92d20?style=flat-square)](extension/manifest.json)
 [![MCP](https://img.shields.io/badge/MCP-optional%20local%20server-2563eb?style=flat-square)](#-mcp-server-optional)
 [![No build step](https://img.shields.io/badge/build-none%2C%20vanilla%20JS-52525b?style=flat-square)](#-project-layout)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/iogjdfjigppbpciboafolnomikgaejom)
 
 **[▶ Watch the 68-second tour](https://geekyshubham.github.io/VibeAnnotater/#tour)** · **[Interactive demo page](https://geekyshubham.github.io/VibeAnnotater/)** · **[Download the extension](https://github.com/geekyshubham/VibeAnnotater/releases/latest)**
 
