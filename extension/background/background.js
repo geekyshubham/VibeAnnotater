@@ -15,6 +15,7 @@ const CONTENT_SCRIPTS = [
   "content/modules/badge-manager.js",
   "content/modules/inspection-mode.js",
   "content/modules/annotation-popover.js",
+  "content/modules/thumbnail.js",
   "content/modules/floating-toolbar.js",
   "content/content.js"
 ];
@@ -23,6 +24,10 @@ class VibeAnnotaterBackground {
   constructor() {
     this.apiServerUrl = 'http://127.0.0.1:3856'; // Updated to match external server
     this.apiConnected = false;
+    // Annotation and thumbnail writes are read-modify-write on shared keys. Every tab's
+    // content script asks this worker to do them, and they run here one at a time, so
+    // concurrent saves and deletes from several tabs can't overwrite each other.
+    this.storageQueue = Promise.resolve();
     this.init();
   }
 
@@ -106,6 +111,12 @@ class VibeAnnotaterBackground {
     }
   }
 
+  serial(fn) {
+    const run = this.storageQueue.then(fn, fn);
+    this.storageQueue = run.catch(() => {});
+    return run;
+  }
+
   setupMessageListener() {
     chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       
@@ -158,6 +169,22 @@ class VibeAnnotaterBackground {
             .catch(error => sendResponse({ success: false, error: error.message }));
           break;
           
+        case 'deleteAnnotations':
+          this.deleteAnnotations(request.ids)
+            .then(() => sendResponse({ success: true }))
+            .catch(error => sendResponse({ success: false, error: error.message }));
+          break;
+
+        case 'saveThumbnail':
+          this.saveThumbnail(request.id, request.thumb)
+            .then(saved => sendResponse({ success: true, saved }))
+            .catch(error => sendResponse({ success: false, error: error.message }));
+          break;
+
+        case 'getTabId':
+          sendResponse({ success: true, tabId: sender.tab ? sender.tab.id : null });
+          break;
+
         case 'forceMCPSync':
           this.forceAPISync()
             .then(result => sendResponse({ success: true, ...result }))
@@ -187,6 +214,11 @@ class VibeAnnotaterBackground {
       }
     });
 
+    // A pending "open this annotation" target dies with its tab
+    chrome.tabs.onRemoved.addListener((tabId) => {
+      chrome.storage.local.remove(`vibePendingTarget:${tabId}`).catch(() => {});
+    });
+
     // Update badge when URL changes
     chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
       if (changeInfo.status === 'complete' && tab.url) {
@@ -204,6 +236,7 @@ class VibeAnnotaterBackground {
     chrome.storage.onChanged.addListener((changes, namespace) => {
       if (namespace === 'local' && changes.annotations) {
         this.onAnnotationsChanged(changes.annotations.newValue || []);
+        this.pruneThumbnails().catch(() => {});
       }
     });
   }
@@ -329,17 +362,19 @@ class VibeAnnotaterBackground {
   async saveAnnotation(annotation) {
     try {
       // Save to local storage first
-      const result = await chrome.storage.local.get(['annotations']);
-      const annotations = result.annotations || [];
-      
-      const existingIndex = annotations.findIndex(a => a.id === annotation.id);
-      if (existingIndex >= 0) {
-        annotations[existingIndex] = annotation;
-      } else {
-        annotations.push(annotation);
-      }
-      
-      await chrome.storage.local.set({ annotations });
+      await this.serial(async () => {
+        const result = await chrome.storage.local.get(['annotations']);
+        const annotations = result.annotations || [];
+
+        const existingIndex = annotations.findIndex(a => a.id === annotation.id);
+        if (existingIndex >= 0) {
+          annotations[existingIndex] = annotation;
+        } else {
+          annotations.push(annotation);
+        }
+
+        await chrome.storage.local.set({ annotations });
+      });
       
       // Also save to API server
       await this.saveAnnotationToAPI(annotation);
@@ -386,18 +421,19 @@ class VibeAnnotaterBackground {
 
   async deleteAnnotation(id) {
     try {
-      const result = await chrome.storage.local.get(['annotations', 'deletedAnnotationIds']);
-      const annotations = result.annotations || [];
-      const deletedIds = result.deletedAnnotationIds || [];
+      const annotations = await this.serial(async () => {
+        const result = await chrome.storage.local.get(['annotations', 'deletedAnnotationIds']);
+        const all = result.annotations || [];
+        const deletedIds = result.deletedAnnotationIds || [];
 
-      const filteredAnnotations = annotations.filter(annotation => annotation.id !== id);
+        // Track deletion so sync doesn't resurrect it from server
+        if (!deletedIds.includes(id)) deletedIds.push(id);
 
-      // Track deletion so sync doesn't resurrect it from server
-      if (!deletedIds.includes(id)) deletedIds.push(id);
-
-      await chrome.storage.local.set({
-        annotations: filteredAnnotations,
-        deletedAnnotationIds: deletedIds
+        await chrome.storage.local.set({
+          annotations: all.filter(annotation => annotation.id !== id),
+          deletedAnnotationIds: deletedIds
+        });
+        return all;
       });
 
       // Also delete from API server
@@ -421,6 +457,99 @@ class VibeAnnotaterBackground {
       console.error('Error deleting annotation:', error);
       throw error;
     }
+  }
+
+  // Deletes several annotations in one storage write (one change event for every tab)
+  async deleteAnnotations(ids) {
+    const want = new Set((Array.isArray(ids) ? ids : []).filter(id => typeof id === 'string' || typeof id === 'number'));
+    if (!want.size) return;
+    const removed = await this.serial(async () => {
+      const result = await chrome.storage.local.get(['annotations', 'deletedAnnotationIds']);
+      const all = result.annotations || [];
+      const tombstones = new Set(result.deletedAnnotationIds || []);
+      for (const id of want) tombstones.add(id);
+      await chrome.storage.local.set({
+        annotations: all.filter(a => !want.has(a.id)),
+        deletedAnnotationIds: [...tombstones]
+      });
+      return all.filter(a => want.has(a.id));
+    });
+
+    if (this.apiConnected) {
+      for (const a of removed) {
+        try { await this.deleteAnnotationFromAPI(a.id); } catch { break; } // the next sync retries
+      }
+    }
+    for (const url of new Set(removed.map(a => a.url))) await this.updateBadgeForUrl(url);
+    await this.updateAllBadges();
+  }
+
+  // --- Thumbnails (hover previews) ---
+  // One key per picture (vibeThumb:<id>) plus a small index, all written here under the queue.
+  // Kept under a byte budget so pictures never crowd annotations out of storage.
+
+  static THUMB_MAX_COUNT = 150;
+  static THUMB_MAX_BYTES = 3 * 1024 * 1024;
+  static THUMB_MAX_ONE = 400 * 1024;
+
+  async saveThumbnail(id, thumb) {
+    if ((typeof id !== 'string' && typeof id !== 'number') || !thumb || typeof thumb.src !== 'string') return false;
+    const src = thumb.src;
+    if (src.length > VibeAnnotaterBackground.THUMB_MAX_ONE || !/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(src)) return false;
+    const w = Math.max(1, Math.min(2000, Math.round(Number(thumb.w) || 0)));
+    const h = Math.max(1, Math.min(2000, Math.round(Number(thumb.h) || 0)));
+    const key = `vibeThumb:${id}`;
+
+    return this.serial(async () => {
+      const r = await chrome.storage.local.get(['annotations', 'vibeThumbIndex']);
+      // A capture that finishes after its annotation was deleted is dropped, not stored
+      if (!(r.annotations || []).some(a => String(a.id) === String(id))) return false;
+      const index = r.vibeThumbIndex && typeof r.vibeThumbIndex === 'object' ? r.vibeThumbIndex : {};
+      index[id] = { at: Date.now(), bytes: src.length };
+
+      const evict = (maxCount, maxBytes) => {
+        const ids = Object.keys(index).sort((a, b) => index[a].at - index[b].at);
+        let bytes = ids.reduce((n, k) => n + (index[k].bytes || 0), 0);
+        const gone = [];
+        while (ids.length && (ids.length > maxCount || bytes > maxBytes) && ids[0] !== String(id)) {
+          const k = ids.shift();
+          bytes -= index[k].bytes || 0;
+          delete index[k];
+          gone.push(`vibeThumb:${k}`);
+        }
+        return gone;
+      };
+
+      let gone = evict(VibeAnnotaterBackground.THUMB_MAX_COUNT, VibeAnnotaterBackground.THUMB_MAX_BYTES);
+      try {
+        if (gone.length) await chrome.storage.local.remove(gone);
+        await chrome.storage.local.set({ [key]: { src, w, h, at: index[id].at }, vibeThumbIndex: index });
+      } catch {
+        // Out of quota: free half of the pictures and try once more
+        gone = evict(Math.floor(Object.keys(index).length / 2), VibeAnnotaterBackground.THUMB_MAX_BYTES / 2);
+        try {
+          if (gone.length) await chrome.storage.local.remove(gone);
+          await chrome.storage.local.set({ [key]: { src, w, h, at: index[id].at }, vibeThumbIndex: index });
+        } catch {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  // Drops pictures whose annotation is gone (any path: View all, popover, MCP sync)
+  async pruneThumbnails() {
+    await this.serial(async () => {
+      const r = await chrome.storage.local.get(['annotations', 'vibeThumbIndex']);
+      const index = r.vibeThumbIndex && typeof r.vibeThumbIndex === 'object' ? r.vibeThumbIndex : {};
+      const live = new Set((r.annotations || []).map(a => String(a.id)));
+      const stale = Object.keys(index).filter(id => !live.has(id));
+      if (!stale.length) return;
+      for (const id of stale) delete index[id];
+      await chrome.storage.local.remove(stale.map(id => `vibeThumb:${id}`));
+      await chrome.storage.local.set({ vibeThumbIndex: index });
+    });
   }
 
   async deleteAnnotationFromAPI(id) {
@@ -452,22 +581,25 @@ class VibeAnnotaterBackground {
 
   async updateAnnotation(id, updates) {
     try {
-      const result = await chrome.storage.local.get(['annotations']);
-      const annotations = result.annotations || [];
-      
-      const annotationIndex = annotations.findIndex(annotation => annotation.id === id);
-      if (annotationIndex === -1) {
-        throw new Error('Annotation not found');
-      }
-      
-      // Update the annotation
-      annotations[annotationIndex] = {
-        ...annotations[annotationIndex],
-        ...updates,
-        updated_at: new Date().toISOString()
-      };
-      
-      await chrome.storage.local.set({ annotations });
+      const { annotations, annotationIndex } = await this.serial(async () => {
+        const result = await chrome.storage.local.get(['annotations']);
+        const list = result.annotations || [];
+
+        const index = list.findIndex(annotation => annotation.id === id);
+        if (index === -1) {
+          throw new Error('Annotation not found');
+        }
+
+        // Update the annotation
+        list[index] = {
+          ...list[index],
+          ...updates,
+          updated_at: new Date().toISOString()
+        };
+
+        await chrome.storage.local.set({ annotations: list });
+        return { annotations: list, annotationIndex: index };
+      });
       
       
       // Force badge update for this annotation's URL
@@ -720,17 +852,19 @@ class VibeAnnotaterBackground {
 
   async smartSyncAnnotations() {
     try {
-      // Get local state
-      const localResult = await chrome.storage.local.get(['annotations', 'deletedAnnotationIds']);
-      const localAnnotations = localResult.annotations || [];
-      const deletedIds = new Set(localResult.deletedAnnotationIds || []);
-
-      // Get server annotations
+      // Get server annotations first: the local read-merge-write below runs in the storage
+      // queue, so a save or delete from a tab can't land between the read and the write
       const response = await fetch(`${this.apiServerUrl}/api/annotations`);
       if (!response.ok) return; // Skip sync on server error
 
       const serverResult = await response.json();
       const serverAnnotations = serverResult.annotations || [];
+
+      const outcome = await this.serial(async () => {
+      // Get local state
+      const localResult = await chrome.storage.local.get(['annotations', 'deletedAnnotationIds']);
+      const localAnnotations = localResult.annotations || [];
+      const deletedIds = new Set(localResult.deletedAnnotationIds || []);
 
       // Build lookup maps
       const localMap = new Map(localAnnotations.map(a => [a.id, a]));
@@ -775,7 +909,7 @@ class VibeAnnotaterBackground {
 
       if (!changed) {
         await chrome.storage.local.set({ apiSyncPending: false, apiSyncError: null });
-        return;
+        return null;
       }
 
       // Persist merged result locally
@@ -783,6 +917,10 @@ class VibeAnnotaterBackground {
         annotations: merged,
         lastServerSync: Date.now()
       });
+      return { merged, deletedIds, serverMap };
+      });
+      if (!outcome) return;
+      const { merged, deletedIds, serverMap } = outcome;
 
       // Push merged result to server (full sync replace)
       await this.syncAnnotationsToAPI(merged);
@@ -796,8 +934,12 @@ class VibeAnnotaterBackground {
 
       // Prune tombstones: only keep IDs that the server still had
       // (others are already gone from both sides)
-      const activeTombstones = [...deletedIds].filter(id => serverMap.has(id));
-      await chrome.storage.local.set({ deletedAnnotationIds: activeTombstones });
+      // Tombstones added since the merge (a delete during this sync) are kept too.
+      await this.serial(async () => {
+        const now = (await chrome.storage.local.get(['deletedAnnotationIds'])).deletedAnnotationIds || [];
+        const activeTombstones = now.filter(id => serverMap.has(id) || !deletedIds.has(id));
+        await chrome.storage.local.set({ deletedAnnotationIds: activeTombstones });
+      });
 
       console.log(`[Vibe] Sync complete — merged: ${merged.length} annotations`);
 

@@ -29,6 +29,7 @@
 
     // 5. Initialize modules
     VibeBadgeManager.init();
+    VibeThumb.init();
     VibeSelection.init();
     VibeInspectionMode.init();
     VibeAnnotationPopover.init();
@@ -231,6 +232,16 @@
       localSaveCount++;
       annotations = annotations.filter(a => a.id !== id);
       // Re-render to update numbering
+      VibeEvents.emit('annotations:render', annotations);
+    });
+
+    // Several deleted in one batched storage write (View all, toolbar Delete, Clear after copy):
+    // remove their pins and revert their previewed styles now, and skip that one storage event
+    VibeEvents.on('annotations:removed', ({ annotations: removed = [] } = {}) => {
+      localSaveCount++;
+      const ids = new Set(removed.map(a => a.id));
+      for (const a of removed) VibeBadgeManager.remove({ id: a.id, annotation: a });
+      annotations = annotations.filter(a => !ids.has(a.id));
       VibeEvents.emit('annotations:render', annotations);
     });
 

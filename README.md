@@ -108,7 +108,10 @@ Annotating a single element opens tabs for **Content, Font, Sizing, Spacing, Lay
 
 ## 📋 Copying prompts
 
-- **Copy** (toolbar) copies every annotation on the page as one prompt: instructions for the agent, then each request with its selector, source-file hints, parent context, current styles and any design changes you previewed.
+- **View all** (toolbar, list icon) shows every annotation on the site, not only the current page, grouped by page. Its count covers all pages. Click an annotation to scroll to it, or to open its page and point at it. Each page group has its own copy and delete. For local `file://` pages, the "site" is the current file's folder and its subfolders.
+- **Copy** (toolbar) copies every annotation on the site as one prompt: instructions for the agent, then each request with its selector, source-file hints, parent context, current styles and any design changes you previewed. Annotations from several pages are grouped under a `## Page:` heading per route. The toolbar's **Delete** only clears the current page.
+- After a copy, a preview lists every element that went into the prompt, numbered as in the prompt, with its text and your comment. Copied elements on the current page are outlined and their pins pulse. Hover a row to point at its element, or click it to jump there. In **View all**, the copied cards light up instead.
+- Hover any card in **View all**, or any row in the copy preview, to see a thumbnail of the element with its comment and page. Thumbnails are drawn from the page itself when you save (no screen capture, no extra permissions). Text typed into form fields is never captured. They stay in the extension's local storage (within a 3 MB budget) and are deleted with their annotation. Web fonts, icon fonts and cross-origin images may not appear in them.
 - **Copy as prompt** (in an annotation's popover) copies just that one.
 - Multi-element annotations list every target, so the agent applies the change to all of them.
 
@@ -231,7 +234,7 @@ npx playwright-core install chromium    # or set CHROME_PATH to a Chrome/Chromiu
 npm test
 ```
 
-The suite covers precision hover, stretched-link overlays, keyboard navigation, the max-z-index chat widget, cross-origin iframe hover, `⌘`/`Ctrl`-click, box and lasso selection, focus-trap and outside-click modals, the native modal dialog and copy-as-prompt.
+The suite covers precision hover, stretched-link overlays, keyboard navigation, the max-z-index chat widget, cross-origin iframe hover, `⌘`/`Ctrl`-click, box and lasso selection, focus-trap and outside-click modals, the native modal dialog, copy-as-prompt, and View all / Copy all across two pages.
 
 ## 📜 Credits and license
 

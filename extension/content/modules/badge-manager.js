@@ -354,9 +354,54 @@ var VibeBadgeManager = (() => {
     }, 3000);
   }
 
+  function hasBadge(annotationId) {
+    return badges.some(b => b.annotation.id === annotationId);
+  }
+
+  // Briefly draws a box over an element, in our own layer. The page element itself is never
+  // restyled, so its inline styles (outline longhands, !important) are left exactly as they were.
+  function boxBriefly(el) {
+    const root = VibeShadowHost.getRoot();
+    if (!root || !el || !el.isConnected) return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 && r.height < 1) return;
+    const box = document.createElement('div');
+    box.className = 'vibe-flash-box';
+    box.style.left = `${r.left - 3}px`;
+    box.style.top = `${r.top - 3}px`;
+    box.style.width = `${r.width + 6}px`;
+    box.style.height = `${r.height + 6}px`;
+    root.appendChild(box);
+    setTimeout(() => box.remove(), 1800);
+  }
+
+  // Points at several annotations at once (pins pulse, elements get a box), e.g. what was just
+  // copied. Returns how many of them are on this page.
+  function flash(annotationIds) {
+    const want = new Set(annotationIds);
+    let shown = 0;
+    for (const entry of badges) {
+      if (!want.has(entry.annotation.id)) continue;
+      shown++;
+      clearTimeout(entry.flashTimer);
+      entry.el.classList.remove('targeted');
+      void entry.el.offsetWidth; // restart the pulse if it is already running
+      entry.el.classList.add('targeted');
+      entry.flashTimer = setTimeout(() => entry.el.classList.remove('targeted'), 1800);
+      boxBriefly(entry.targetElement);
+      for (const p of entry.members || []) boxBriefly(p.target);
+    }
+    return shown;
+  }
+
+  function getEntry(annotationId) {
+    const entry = badges.find(b => b.annotation.id === annotationId);
+    return entry ? { annotation: entry.annotation, targetElement: entry.targetElement } : null;
+  }
+
   function getCount() {
     return badges.length;
   }
 
-  return { init, render, clearAll, targetBadge, highlightElement, getCount };
+  return { init, render, clearAll, targetBadge, highlightElement, hasBadge, flash, getEntry, remove: onDeleted, getCount };
 })();

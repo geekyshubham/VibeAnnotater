@@ -1157,6 +1157,333 @@ kbd {
   transition-delay: 300ms;
 }
 
+/* ===== View all panel (every page on this site) ===== */
+.vibe-toolbar-btn.vibe-tb-viewall.active { background: var(--v-surface-hover); color: var(--v-text-primary); }
+
+.vibe-settings-dropdown.vibe-viewall { width: 360px; }
+.vibe-viewall .vibe-theme-btn:disabled { opacity: 0.35; cursor: not-allowed; background: none; }
+.vibe-viewall .vibe-va-delete-all:not(:disabled):hover { color: var(--v-danger); background: var(--v-danger-hover); }
+.vibe-viewall .vibe-theme-btn.is-done { color: var(--v-success); }
+
+/* Two classes so it beats the later .vibe-settings-body rule */
+.vibe-viewall .vibe-va-body { padding: 4px 0; max-height: var(--va-list-max, min(460px, calc(100vh - 140px))); }
+
+.vibe-va-group + .vibe-va-group { border-top: 1px solid var(--v-outline); margin-top: 4px; padding-top: 4px; }
+
+.vibe-va-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 8px 0 10px;
+}
+
+.vibe-va-route {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--v-radius-sm);
+  background: none;
+  color: var(--v-text-secondary);
+  font: 500 12px var(--v-font-mono);
+  cursor: pointer;
+  transition: background-color var(--v-fast) var(--v-ease), color var(--v-fast) var(--v-ease);
+}
+.vibe-va-route:not(:disabled):hover { background: var(--v-surface-hover); color: var(--v-text-primary); }
+.vibe-va-route:disabled { cursor: default; color: var(--v-text-primary); }
+.vibe-va-route svg { width: 12px; height: 12px; flex-shrink: 0; opacity: 0.7; }
+.vibe-va-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.vibe-va-here {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--v-radius-full);
+  background: var(--v-accent-wash);
+  color: color-mix(in srgb, var(--v-accent) 72%, var(--v-text-primary));
+  font: 600 10px/16px var(--v-font);
+}
+
+.vibe-va-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--v-secondary-btn-bg);
+  color: var(--v-text-muted);
+  font: 600 10px/18px var(--v-font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  margin-right: auto;
+}
+
+.vibe-va-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: var(--v-radius-sm);
+  background: none;
+  color: var(--v-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--v-fast) var(--v-ease), color var(--v-fast) var(--v-ease), background-color var(--v-fast) var(--v-ease);
+}
+.vibe-va-icon svg { width: 13px; height: 13px; stroke-width: 1.75; }
+.vibe-va-icon:hover { background: var(--v-surface-hover); color: var(--v-text-primary); }
+.vibe-va-icon.vibe-va-del:hover, .vibe-va-icon.vibe-va-clear:hover { color: var(--v-danger); background: var(--v-danger-hover); }
+.vibe-va-icon.is-done { color: var(--v-success); opacity: 1; }
+.vibe-va-group-head:hover .vibe-va-icon,
+.vibe-va-card:hover .vibe-va-icon,
+.vibe-va-icon:focus-visible,
+.vibe-va-card:focus-within .vibe-va-icon { opacity: 1; }
+
+.vibe-va-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 4px;
+  padding: 7px 8px 7px 12px;
+  border-radius: var(--v-radius-md);
+  cursor: pointer;
+  transition: background-color var(--v-fast) var(--v-ease);
+}
+.vibe-va-card:hover { background: var(--v-surface-hover); }
+
+.vibe-va-card-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.vibe-va-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vibe-va-open:focus-visible { outline: 2px solid var(--v-highlight); outline-offset: 4px; border-radius: var(--v-radius-sm); }
+
+.vibe-va-comment {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--v-text-primary);
+  overflow-wrap: anywhere;
+}
+.vibe-va-comment.empty { color: var(--v-text-muted); font-style: italic; }
+
+.vibe-va-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vibe-va-selector {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 11px/1.4 var(--v-font-mono);
+  color: var(--v-text-muted);
+}
+.vibe-va-changes { flex-shrink: 0; font-size: 11px; color: var(--v-highlight); }
+
+.vibe-va-empty {
+  padding: 28px 24px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--v-text-muted);
+}
+.vibe-va-empty strong { color: var(--v-text-primary); font-weight: 600; }
+
+/* View all cards that were just copied */
+.vibe-va-card.just-copied { animation: vibe-va-copied 1.8s var(--v-ease); }
+@keyframes vibe-va-copied {
+  0%, 45% { background: var(--v-accent-wash); }
+  100% { background: transparent; }
+}
+
+/* ===== Copied preview (what went into the prompt) ===== */
+.vibe-settings-dropdown.vibe-copied { width: 340px; }
+.vibe-copied .vibe-cp-body { padding: 4px 0 6px; max-height: var(--va-list-max, 320px); }
+.vibe-cp-check { display: inline-flex; align-self: center; color: var(--v-success); }
+.vibe-cp-check svg { width: 14px; height: 14px; stroke-width: 2.5; }
+
+.vibe-cp-page {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 14px 2px;
+  font: 500 11px var(--v-font-mono);
+  color: var(--v-text-secondary);
+}
+
+.vibe-cp-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 4px;
+  padding: 7px 10px;
+  border-radius: var(--v-radius-md);
+  transition: background-color var(--v-fast) var(--v-ease);
+}
+.vibe-cp-row[role="button"] { cursor: pointer; }
+.vibe-cp-row[role="button"]:hover { background: var(--v-surface-hover); }
+.vibe-cp-row:focus-visible { outline: 2px solid var(--v-highlight); outline-offset: -2px; }
+
+.vibe-cp-num {
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--v-accent-wash);
+  color: color-mix(in srgb, var(--v-accent) 72%, var(--v-text-primary));
+  font: 600 11px/20px var(--v-font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.vibe-cp-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.vibe-cp-el { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vibe-cp-el code {
+  flex-shrink: 0;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: var(--v-radius-sm);
+  background: var(--v-secondary-btn-bg);
+  color: var(--v-text-primary);
+  font: 500 11px/16px var(--v-font-mono);
+}
+.vibe-cp-extra { flex-shrink: 0; font: 600 10px var(--v-font); color: var(--v-text-muted); }
+.vibe-cp-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--v-text-muted);
+}
+.vibe-cp-comment {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--v-text-secondary);
+}
+.vibe-cp-comment.empty { color: var(--v-text-muted); font-style: italic; }
+
+/* Box drawn over copied elements (in our layer, so the page's own styles are untouched) */
+.vibe-flash-box {
+  position: fixed;
+  z-index: 1;
+  border: 2px solid #d97757;
+  border-radius: 4px;
+  pointer-events: none;
+  animation: vibe-flash-box 1.8s var(--v-ease) forwards;
+}
+@keyframes vibe-flash-box {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ===== Hover peek: thumbnail + details beside a View all card or copied row ===== */
+.vibe-peek {
+  position: fixed;
+  z-index: 200;
+  width: 300px;
+  background: var(--v-surface-1);
+  border: 1px solid var(--v-outline);
+  border-radius: var(--v-radius-lg);
+  box-shadow: var(--v-shadow-lg);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity var(--v-fast) var(--v-ease), transform var(--v-fast) var(--v-ease);
+}
+.vibe-peek.open { opacity: 1; transform: none; }
+
+.vibe-peek-shot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  padding: 12px;
+  background:
+    repeating-conic-gradient(var(--v-surface-2) 0 25%, var(--v-surface-1) 0 50%) 0 0 / 14px 14px;
+  border-bottom: 1px solid var(--v-outline);
+}
+.vibe-peek-shot img {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  border-radius: var(--v-radius-sm);
+  box-shadow: 0 0 0 1px var(--v-outline), var(--v-shadow-sm);
+}
+.vibe-peek-empty {
+  max-width: 220px;
+  padding: 6px 10px;
+  border-radius: var(--v-radius-sm);
+  background: var(--v-surface-1);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--v-text-muted);
+}
+
+.vibe-peek-info { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; }
+.vibe-peek-el { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vibe-peek-el code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: var(--v-radius-sm);
+  background: var(--v-secondary-btn-bg);
+  color: var(--v-text-primary);
+  font: 500 11px/16px var(--v-font-mono);
+}
+.vibe-peek-text,
+.vibe-peek-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--v-text-muted);
+}
+.vibe-peek-meta { font-family: var(--v-font-mono); }
+.vibe-peek-comment {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--v-text-primary);
+}
+.vibe-peek-comment.empty { color: var(--v-text-muted); font-style: italic; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vibe-va-card.just-copied { animation: none; background: var(--v-accent-wash); }
+  .vibe-peek { transition: none; transform: none; }
+}
+
 /* ===== Settings dropdown ===== */
 .vibe-settings-dropdown {
   position: absolute;

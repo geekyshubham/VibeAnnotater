@@ -115,7 +115,7 @@ var VibePrompt = (() => {
     }).join(' > ');
   }
 
-  function block(a, n) {
+  function block(a, n, h = '##') {
     const ec = a.element_context || {};
     const members = Array.isArray(a.elements) && a.elements.length > 1 ? a.elements : null;
     const comment = (a.comment || '').trim() ||
@@ -125,7 +125,7 @@ var VibePrompt = (() => {
     const scope = members
       ? ` — applies to ${members.length} elements (${a.selection_mode || 'multi'}-select)`
       : '';
-    lines.push(`## ${n}. ${comment.split('\n')[0]}${scope}`);
+    lines.push(`${h} ${n}. ${comment.split('\n')[0]}${scope}`);
     const rest = comment.split('\n').slice(1).join('\n').trim();
     if (rest) lines.push(rest);
     lines.push('');
@@ -179,9 +179,60 @@ var VibePrompt = (() => {
     return list.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   }
 
+  function routeOf(url) {
+    try { const u = new URL(url); return clean((u.pathname || '/') + u.search + u.hash, 300); } catch { return clean(url, 300); }
+  }
+
+  // Groups by page URL; pages ordered by their first annotation
+  function groupByPage(sorted) {
+    const groups = new Map();
+    for (const a of sorted) {
+      const key = a.url || window.location.href;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(a);
+    }
+    return [...groups.entries()].map(([url, items]) => ({ url, items }));
+  }
+
+  function siteHeader(pages, count) {
+    let site = pages[0].url;
+    try { const u = new URL(site); site = u.protocol === 'file:' ? 'local files' : u.host; } catch { /* keep raw */ }
+    let origin = '';
+    try { const o = new URL(pages[0].url).origin; if (o && o !== 'null') origin = o; } catch { /* none */ }
+    const meta = [];
+    if (origin) meta.push(`Site: ${origin}`);
+    meta.push(`${count} request${count === 1 ? '' : 's'} across ${pages.length} pages`);
+    const instructions = INSTRUCTIONS.slice();
+    instructions[0] = instructions[0].replace('this page', 'these pages');
+    instructions.splice(1, 0, '- Requests are grouped by page. Use each page\'s route to find the screen or route component that renders it.');
+    return `# UI change requests — ${clean(site, 200)}\n${meta.join(' · ')}\n\n${instructions.join('\n')}`;
+  }
+
+  // The order and request numbers formatAll uses, so a UI can show "#3" and match the prompt
+  function ordered(annotations) {
+    let n = 0;
+    return groupByPage(sortByCreated(annotations || [])).map(({ url, items }) => ({
+      url,
+      items: items.map(annotation => ({ annotation, n: ++n }))
+    }));
+  }
+
   function formatAll(annotations) {
     const sorted = sortByCreated(annotations || []);
-    return header(sorted) + '\n\n---\n\n' + sorted.map((a, i) => block(a, i + 1)).join('\n\n');
+    const pages = groupByPage(sorted);
+    if (pages.length <= 1) {
+      return header(sorted) + '\n\n---\n\n' + sorted.map((a, i) => block(a, i + 1)).join('\n\n');
+    }
+    let n = 0;
+    const sections = pages.map(({ url, items }) => {
+      const vp = items[0].viewport;
+      const meta = [clean(url, 500)];
+      if (vp) meta.push(`Viewport: ${vp.width}×${vp.height}`);
+      meta.push(`${items.length} request${items.length === 1 ? '' : 's'}`);
+      const head = `## Page: ${routeOf(url)}\n${meta.join(' · ')}`;
+      return head + '\n\n' + items.map(a => block(a, ++n, '###')).join('\n\n');
+    });
+    return siteHeader(pages, sorted.length) + '\n\n---\n\n' + sections.join('\n\n---\n\n');
   }
 
   function formatOne(annotation) {
@@ -207,5 +258,5 @@ var VibePrompt = (() => {
     }
   }
 
-  return { formatAll, formatOne, copy };
+  return { formatAll, formatOne, ordered, copy };
 })();

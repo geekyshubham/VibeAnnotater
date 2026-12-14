@@ -53,6 +53,44 @@ var VibeAPI = (() => {
     }
   }
 
+  // True when url belongs to the same site as this page. file:// pages (and sandboxed
+  // documents) all share the opaque "null" origin, so origin alone would lump unrelated
+  // projects together: local files only count when they sit in this file's folder or
+  // below it, and other opaque origins only match this exact page.
+  function isSameSite(url) {
+    let u;
+    try { u = new URL(url); } catch { return false; }
+    const here = window.location;
+    if (u.protocol !== here.protocol) return false;
+    if (here.protocol === 'file:') {
+      const dir = here.pathname.slice(0, here.pathname.lastIndexOf('/') + 1);
+      return u.host === here.host && u.pathname.startsWith(dir);
+    }
+    if (here.origin === 'null' || u.origin === 'null') return u.href === here.href;
+    return u.origin === here.origin;
+  }
+
+  // Every annotation on this site, across all pages and routes
+  async function loadSiteAnnotations() {
+    try {
+      const result = await chrome.storage.local.get(['annotations']);
+      const all = result.annotations || [];
+      return all.filter(a => isSameSite(a.url));
+    } catch {
+      return [];
+    }
+  }
+
+  // This tab's id, used to keep per-tab state in extension storage
+  async function getTabId() {
+    try {
+      const r = await chrome.runtime.sendMessage({ action: 'getTabId' });
+      return r && r.success && typeof r.tabId === 'number' ? r.tabId : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function saveAnnotation(annotation) {
     try {
       const r = await chrome.runtime.sendMessage({ action: 'saveAnnotation', annotation });
@@ -84,6 +122,32 @@ var VibeAPI = (() => {
         await chrome.storage.local.set({ annotations: all });
       }
       return true;
+    }
+  }
+
+  // Deletes several annotations in one storage write
+  async function deleteAnnotations(ids) {
+    if (!ids || !ids.length) return true;
+    try {
+      const r = await chrome.runtime.sendMessage({ action: 'deleteAnnotations', ids });
+      if (!r || !r.success) throw new Error(r?.error || 'delete failed');
+      return true;
+    } catch (e) {
+      console.warn('deleteAnnotations bg failed, using storage fallback', e);
+      const want = new Set(ids);
+      const result = await chrome.storage.local.get(['annotations']);
+      await chrome.storage.local.set({ annotations: (result.annotations || []).filter(a => !want.has(a.id)) });
+      return true;
+    }
+  }
+
+  // Stores a hover-preview picture; the background drops it if the annotation is gone
+  async function saveThumbnail(id, thumb) {
+    try {
+      const r = await chrome.runtime.sendMessage({ action: 'saveThumbnail', id, thumb });
+      return !!(r && r.success && r.saved);
+    } catch {
+      return false;
     }
   }
 
@@ -254,6 +318,11 @@ var VibeAPI = (() => {
     clearStatusCache,
     isFileProtocol,
     loadAnnotations,
+    loadSiteAnnotations,
+    deleteAnnotations,
+    saveThumbnail,
+    isSameSite,
+    getTabId,
     saveAnnotation,
     updateAnnotation,
     deleteAnnotation,

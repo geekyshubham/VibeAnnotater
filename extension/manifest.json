@@ -91,6 +91,7 @@
         "content/modules/badge-manager.js",
         "content/modules/inspection-mode.js",
         "content/modules/annotation-popover.js",
+        "content/modules/thumbnail.js",
         "content/modules/floating-toolbar.js",
         "content/content.js"
       ],

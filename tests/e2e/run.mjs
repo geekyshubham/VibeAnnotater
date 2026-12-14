@@ -238,6 +238,166 @@ fs.writeFileSync(path.join(OUT, 'prompt.md'), clip);
 check('copied prompt has instructions + group targets', /UI change requests/.test(clip) && /applies to 3 elements/.test(clip) && /Targets:/.test(clip), clip.split('\n')[0]);
 
 await page.screenshot({ path: path.join(OUT, '6-final.png') });
+
+// 11. Annotations from every page: View all + Copy all across pages
+await page.goto('http://127.0.0.1:5179/page2.html');
+await page.waitForSelector('#vibeannotater-root', { state: 'attached', timeout: 10000 });
+await page.waitForTimeout(1200);
+const pill = Number(await shadow('.vibe-tb-viewall .vibe-toolbar-count').textContent().catch(() => '0'));
+check('View all count includes annotations from other pages', pill >= 3, String(pill));
+await shadow('.vibe-tb-viewall').click();
+await shadow('.vibe-viewall .vibe-va-group').first().waitFor({ timeout: 3000 });
+const routes = await shadow('.vibe-viewall .vibe-va-path').allTextContents();
+check('View all lists the first page while on page 2', routes.includes('/'), routes.join(', '));
+await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, '7-viewall.png') });
+await shadow('.vibe-tb-viewall').click();
+
+await startInspect();
+p = await center('#p2panel');
+await page.mouse.click(p.x, p.y);
+await shadow('.vibe-popover .vibe-textarea').waitFor({ timeout: 3000 });
+await page.keyboard.type('Make the pricing panel wider');
+await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter');
+await page.waitForTimeout(500);
+if (await isInspecting()) await shadow('.vibe-tb-annotate').click();
+await page.waitForTimeout(300);
+await shadow('.vibe-tb-copy').click();
+await page.waitForTimeout(300);
+const clipAll = await page.evaluate(() => navigator.clipboard.readText());
+fs.writeFileSync(path.join(OUT, 'prompt-all-pages.md'), clipAll);
+check('Copy all includes every page', /across 2 pages/.test(clipAll) && /## Page: \/page2\.html/.test(clipAll) && /## Page: \/\n/.test(clipAll) && /Make the chat greeting friendlier/.test(clipAll) && /Make the pricing panel wider/.test(clipAll), clipAll.split('\n').slice(0, 2).join(' | '));
+
+// Copy shows what went in: a preview card listing each element, and this page's pins pulse
+const promptCount = (clipAll.match(/^### \d+\./gm) || []).length;
+const previewRows = await shadow('.vibe-copied .vibe-cp-row').count();
+const previewEls = await shadow('.vibe-copied .vibe-cp-el code').allTextContents();
+check('copy preview lists every copied element', previewRows === promptCount && previewEls.includes('div#p2panel'), `${previewRows} rows / ${promptCount} requests: ${previewEls.join(', ')}`);
+check('copied pins on this page pulse', (await shadow('.vibe-badge.targeted').count()) >= 1);
+check('copied elements get a box drawn in our layer', (await shadow('.vibe-flash-box').count()) >= 1);
+await page.screenshot({ path: path.join(OUT, '7b-copied-preview.png') });
+
+// Hovering a copied row peeks at it: a thumbnail (captured live here, stored for other pages) + details
+const peekSrc = () => shadow('.vibe-peek .vibe-peek-shot img').getAttribute('src', { timeout: 4000 }).catch(() => '');
+await shadow('.vibe-copied .vibe-cp-row').filter({ hasText: 'div#p2panel' }).hover();
+const herePeek = await peekSrc();
+const peekDecoded = await page.waitForFunction(() => {
+  const img = document.getElementById('vibeannotater-root').shadowRoot.querySelector('.vibe-peek img');
+  return !!img && img.complete && img.naturalWidth > 0;
+}, null, { timeout: 4000 }).then(() => true, () => false);
+check('the thumbnail decodes to a real image', peekDecoded);
+await page.screenshot({ path: path.join(OUT, '7c-peek-this-page.png') });
+check('hovering a copied row on this page shows its thumbnail', herePeek.startsWith('data:image/webp'), herePeek.slice(0, 30));
+await shadow('.vibe-copied .vibe-cp-row').filter({ hasText: 'div#chatMsg' }).hover();
+await page.waitForFunction(() => /chatMsg/.test(document.getElementById('vibeannotater-root').shadowRoot.querySelector('.vibe-peek')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
+const otherPeek = await peekSrc();
+await page.screenshot({ path: path.join(OUT, '7d-peek-other-page.png') });
+check('hovering a row from another page shows its stored thumbnail', otherPeek.startsWith('data:image/webp') && otherPeek !== herePeek, otherPeek.slice(0, 30));
+
+await shadow('.vibe-tb-viewall').click();
+check('opening View all closes the copy preview', (await shadow('.vibe-copied').count()) === 0);
+await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, '8-viewall-2-pages.png') });
+await shadow('.vibe-viewall .vibe-va-group.current .vibe-va-copy-page').click();
+await page.waitForTimeout(100);
+check('copy-page button shows its checkmark', (await shadow('.vibe-viewall .vibe-va-group.current .vibe-va-copy-page.is-done').count()) === 1);
+check('copying in View all lights up the copied cards', (await shadow('.vibe-viewall .vibe-va-group.current .vibe-va-card.just-copied').count()) >= 1 && (await shadow('.vibe-viewall .vibe-va-group:not(.current) .vibe-va-card.just-copied').count()) === 0);
+await shadow('.vibe-viewall .vibe-va-group:not(.current) .vibe-va-card').first().click();
+await page.waitForURL('http://127.0.0.1:5179/', { timeout: 5000 }).catch(() => {});
+check('clicking a card from another page opens that page', page.url() === 'http://127.0.0.1:5179/', page.url());
+await page.waitForSelector('#vibeannotater-root', { state: 'attached', timeout: 10000 });
+const pointed = await shadow('.vibe-badge.targeted').first().waitFor({ timeout: 6000 }).then(() => true, () => false);
+check('the opened page points at the chosen pin', pointed);
+
+// 12. View all ignores page-script clicks
+await page.waitForTimeout(500);
+await shadow('.vibe-tb-viewall').click();
+await shadow('.vibe-viewall').waitFor({ timeout: 3000 });
+await page.waitForTimeout(50);
+await page.evaluate(() => { document.body.click(); document.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+await page.waitForTimeout(150);
+check('page-script clicks cannot close View all', (await shadow('.vibe-viewall').count()) === 1);
+
+// 13. Deleting one card on this page removes its pin right away
+const pins = () => shadow('.vibe-badge:not(.vibe-badge--member)').count();
+const pinsBefore = await pins();
+await shadow('.vibe-viewall .vibe-va-group.current .vibe-va-card .vibe-va-del').first().click();
+await page.waitForTimeout(400);
+const pinsAfter = await pins();
+check('deleting one card in View all removes its pin', pinsBefore > 1 && pinsAfter === pinsBefore - 1, `${pinsBefore} -> ${pinsAfter}`);
+await shadow('.vibe-tb-viewall').click();
+
+// 14. Toolbar Delete clears only this page
+await shadow('.vibe-tb-delete').click();
+await shadow('.vibe-confirm-yes').click({ timeout: 3000 }).catch(() => {});
+await page.waitForTimeout(500);
+const left = Number(await shadow('.vibe-tb-viewall .vibe-toolbar-count').textContent().catch(() => '0'));
+check('toolbar Delete keeps other pages\' annotations', (await pins()) === 0 && left === 1, `pins=${await pins()} site=${left}`);
+
+// 15. Hash routes: opening a card whose page differs only by #hash still points at its pin
+await page.goto('http://127.0.0.1:5179/page2.html#details');
+await page.waitForSelector('#vibeannotater-root', { state: 'attached', timeout: 10000 });
+await page.waitForTimeout(1000);
+await startInspect();
+p = await center('#p2title');
+await page.mouse.click(p.x, p.y);
+await shadow('.vibe-popover .vibe-textarea').waitFor({ timeout: 3000 });
+await page.keyboard.type('Rename the heading');
+await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter');
+await page.waitForTimeout(500);
+if (await isInspecting()) await shadow('.vibe-tb-annotate').click();
+await page.goto('http://127.0.0.1:5179/page2.html');
+await page.waitForSelector('#vibeannotater-root', { state: 'attached', timeout: 10000 });
+await page.waitForTimeout(1000);
+await shadow('.vibe-tb-viewall').click();
+await shadow('.vibe-viewall .vibe-va-group:not(.current) .vibe-va-card').first().click();
+const hashPointed = await shadow('.vibe-badge.targeted').first().waitFor({ timeout: 6000 }).then(() => true, () => false);
+check('hash-only navigation from View all points at the pin', page.url().endsWith('#details') && hashPointed, page.url());
+
+// 16. Page scripts can't drive View all, even through controls they detach from our shadow root
+const storedCount = () => sw.evaluate(async () => (await chrome.storage.local.get(['annotations'])).annotations.length);
+await page.waitForTimeout(800);
+await shadow('.vibe-tb-viewall').click();
+await shadow('.vibe-viewall .vibe-va-card').first().waitFor({ timeout: 3000 });
+const before = await storedCount();
+await page.evaluate(() => {
+  const root = document.getElementById('vibeannotater-root').shadowRoot;
+  const card = root.querySelector('.vibe-viewall .vibe-va-card');
+  card.dispatchEvent(new MouseEvent('mouseenter'));
+  card.querySelector('.vibe-va-open').dispatchEvent(new FocusEvent('focus'));
+});
+await page.waitForTimeout(600);
+check('synthetic hover/focus opens no preview', (await shadow('.vibe-peek').count()) === 0);
+await page.evaluate(() => {
+  const root = document.getElementById('vibeannotater-root').shadowRoot;
+  const card = root.querySelector('.vibe-viewall .vibe-va-card');
+  const del = card.querySelector('.vibe-va-del');
+  del.remove();
+  del.click();
+  const all = root.querySelector('.vibe-va-delete-all');
+  all.remove();
+  all.click();
+});
+await page.waitForTimeout(700);
+check('detached controls clicked by page script delete nothing', (await storedCount()) === before && (await shadow('.vibe-confirm-backdrop').count()) === 0, `${before} -> ${await storedCount()}`);
+
+// 17. Delete all on the site (other page's annotation first in the list): pins go and stay gone,
+// one storage write, and the pictures are removed with them
+await shadow('.vibe-tb-viewall').click();
+await shadow('.vibe-tb-viewall').click();
+await shadow('.vibe-viewall .vibe-va-delete-all').click();
+await shadow('.vibe-confirm-yes').click({ timeout: 3000 }).catch(() => {});
+await page.waitForTimeout(250);
+const pinsSoon = await pins();
+await page.waitForTimeout(900);
+const leftKeys = await sw.evaluate(async () => {
+  const all = await chrome.storage.local.get(null);
+  const origin = 'http://127.0.0.1:5179';
+  return {
+    annotations: (all.annotations || []).filter(a => a.url.startsWith(origin)).length,
+    thumbs: Object.keys(all).filter(k => k.startsWith('vibeThumb:')).length + Object.keys(all.vibeThumbIndex || {}).length
+  };
+});
+check('Delete all on the site clears pins for good', pinsSoon === 0 && (await pins()) === 0 && leftKeys.annotations === 0, `pins ${pinsSoon}/${await pins()} stored ${leftKeys.annotations}`);
+check('deleted annotations take their thumbnails with them', leftKeys.thumbs === 0, String(leftKeys.thumbs));
 await ctx.close();
 server.close();
 const failed = results.filter(r => !r.ok).length;
