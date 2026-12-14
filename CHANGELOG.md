@@ -6,7 +6,7 @@
 - A new **View all** toolbar button lists every annotation on the site, grouped by page, wherever you are. Before this, switching pages hid the other pages' annotations. Its count pill covers the whole site.
 - Clicking an annotation in View all scrolls to it on the current page, or opens its page and points at its pin.
 - Each page group has copy and delete. The panel header has Copy all and Delete all for the site.
-- For local `file://` pages, the site is the current file's folder and its subfolders, so unrelated local projects stay separate.
+- For local `file://` pages, View all and Copy cover only the current file. Local files have no site boundary, so one file never lists another's annotations or thumbnails.
 - **Copy** in the toolbar now copies the whole site's list as one prompt, grouped by page. **Delete** in the toolbar still only clears the current page.
 - Copying now shows what was copied: a preview lists each element (numbered as in the prompt, with its text and comment), copied elements on the page are outlined and their pins pulse, and View all lights up the copied cards.
 - Hovering a card in View all, or a row in the copy preview, shows a thumbnail of the element with its comment and page. Thumbnails are drawn from the DOM when an annotation is saved (no tab capture or extra permissions), kept in local extension storage within a 3 MB budget, and removed with their annotation. Values typed into form fields are never captured.

@@ -54,19 +54,15 @@ var VibeAPI = (() => {
   }
 
   // True when url belongs to the same site as this page. file:// pages (and sandboxed
-  // documents) all share the opaque "null" origin, so origin alone would lump unrelated
-  // projects together: local files only count when they sit in this file's folder or
-  // below it, and other opaque origins only match this exact page.
+  // documents) all share the opaque "null" origin and have no real site boundary: any local
+  // HTML file (a download, say) could otherwise list other files' annotations and pictures
+  // through our open shadow root. So for those, the "site" is just this exact page.
   function isSameSite(url) {
     let u;
     try { u = new URL(url); } catch { return false; }
     const here = window.location;
     if (u.protocol !== here.protocol) return false;
-    if (here.protocol === 'file:') {
-      const dir = here.pathname.slice(0, here.pathname.lastIndexOf('/') + 1);
-      return u.host === here.host && u.pathname.startsWith(dir);
-    }
-    if (here.origin === 'null' || u.origin === 'null') return u.href === here.href;
+    if (here.protocol === 'file:' || here.origin === 'null' || u.origin === 'null') return u.href === here.href;
     return u.origin === here.origin;
   }
 
