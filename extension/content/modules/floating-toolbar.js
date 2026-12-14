@@ -109,6 +109,7 @@ var VibeToolbar = (() => {
     VibeEvents.on('annotations:cleared', () => { annotationCount = 0; updateUI(); scheduleSiteRefresh(); });
     // Annotations on other pages (or other tabs) change storage too
     VibeAPI.onAnnotationsChanged(scheduleSiteRefresh);
+    VibeEvents.on('extension:invalidated', showReloadNotice);
     window.addEventListener('resize', hidePeek);
 
     // Periodic server status check
@@ -541,6 +542,7 @@ var VibeToolbar = (() => {
   // Deletes annotations from any page. Ones on this page clear their pins right away;
   // the rest just leave storage.
   async function deleteAnnotations(list) {
+    if (!VibeAPI.contextAlive()) return; // extension reloaded under this page: the banner asks for a reload
     const here = window.location.href;
     const ids = new Set(list.map(a => a.id));
     const onPage = list.filter(a => a.url === here);
@@ -575,6 +577,27 @@ var VibeToolbar = (() => {
     siteSignature = sig;
     updateUI();
     if (viewAllPanel && (changed || !viewAllPanel.firstChild)) renderViewAll();
+  }
+
+  // The extension was reloaded or replaced while this page stayed open, so this copy of
+  // VibeAnnotater can no longer save. Say so plainly, instead of failing silently.
+  function showReloadNotice() {
+    const root = VibeShadowHost.getRoot();
+    if (!root || root.querySelector('.vibe-reload-notice')) return;
+    closeViewAll();
+    closeCopyPreview();
+    closeSettings();
+    const el = document.createElement('div');
+    el.className = 'vibe-reload-notice';
+    el.setAttribute('role', 'alert');
+    el.innerHTML = `
+      <div class="vibe-reload-text">
+        <strong>VibeAnnotater was updated.</strong>
+        Reload this page to keep annotating. Copy any comment you haven't saved first.
+      </div>
+      <button class="vibe-btn vibe-btn-primary vibe-reload-btn" type="button">Reload page</button>`;
+    el.querySelector('.vibe-reload-btn').addEventListener('click', guard(() => window.location.reload()));
+    root.appendChild(el);
   }
 
   // --- View all panel ---
@@ -1275,6 +1298,7 @@ var VibeToolbar = (() => {
   }
 
   async function refreshServerStatus() {
+    if (!VibeAPI.contextAlive()) return; // shows the reload notice once, then stops polling work
     const status = await VibeAPI.checkServerStatus();
     const changed = serverOnline !== status.connected;
     serverOnline = status.connected;

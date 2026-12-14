@@ -87,29 +87,56 @@ var VibeAPI = (() => {
     }
   }
 
-  async function saveAnnotation(annotation) {
+  // After the extension is reloaded or replaced ("Load unpacked" again, an update), content
+  // scripts already running in open tabs are orphaned: every chrome.* call throws "Extension
+  // context invalidated". Detect that once, tell the UI (it asks for a page reload), and fail
+  // writes cleanly instead of throwing, so the caller can keep the user's unsaved text.
+  let orphaned = false;
+  function contextAlive() {
+    if (!orphaned) {
+      let id = null;
+      try { id = chrome.runtime && chrome.runtime.id; } catch { /* invalidated */ }
+      if (!id) {
+        orphaned = true;
+        try { VibeEvents.emit('extension:invalidated'); } catch { /* ignore */ }
+      }
+    }
+    return !orphaned;
+  }
+
+  // A write goes through the background worker. Direct storage is the fallback only while the
+  // extension is alive: in an orphaned script it would throw too. Resolves to true or false.
+  async function write(label, message, fallback) {
+    if (!contextAlive()) return false;
     try {
-      const r = await chrome.runtime.sendMessage({ action: 'saveAnnotation', annotation });
-      if (!r || !r.success) throw new Error(r?.error || 'save failed');
+      const r = await chrome.runtime.sendMessage(message);
+      if (!r || !r.success) throw new Error(r?.error || `${label} failed`);
       return true;
     } catch (e) {
-      // Fallback: direct storage
-      console.warn('saveAnnotation bg failed, using storage fallback', e);
+      if (!contextAlive()) return false;
+      console.warn(`${label} bg failed, using storage fallback`, e);
+      try {
+        await fallback();
+        return true;
+      } catch (err) {
+        contextAlive();
+        console.warn(`${label} fallback failed`, err);
+        return false;
+      }
+    }
+  }
+
+  function saveAnnotation(annotation) {
+    return write('saveAnnotation', { action: 'saveAnnotation', annotation }, async () => {
       const result = await chrome.storage.local.get(['annotations']);
       const all = result.annotations || [];
       all.push(annotation);
       await chrome.storage.local.set({ annotations: all });
-      return true;
-    }
+    });
   }
 
-  async function updateAnnotation(id, updates) {
-    try {
-      const r = await chrome.runtime.sendMessage({ action: 'updateAnnotation', id, updates });
-      if (!r || !r.success) throw new Error(r?.error || 'update failed');
-      return true;
-    } catch (e) {
-      console.warn('updateAnnotation bg failed, using storage fallback', e);
+  function updateAnnotation(id, updates) {
+    return write('updateAnnotation', { action: 'updateAnnotation', id, updates }, async () => {
       const result = await chrome.storage.local.get(['annotations']);
       const all = result.annotations || [];
       const idx = all.findIndex(a => a.id === id);
@@ -117,28 +144,22 @@ var VibeAPI = (() => {
         all[idx] = { ...all[idx], ...updates };
         await chrome.storage.local.set({ annotations: all });
       }
-      return true;
-    }
+    });
   }
 
   // Deletes several annotations in one storage write
-  async function deleteAnnotations(ids) {
-    if (!ids || !ids.length) return true;
-    try {
-      const r = await chrome.runtime.sendMessage({ action: 'deleteAnnotations', ids });
-      if (!r || !r.success) throw new Error(r?.error || 'delete failed');
-      return true;
-    } catch (e) {
-      console.warn('deleteAnnotations bg failed, using storage fallback', e);
+  function deleteAnnotations(ids) {
+    if (!ids || !ids.length) return Promise.resolve(true);
+    return write('deleteAnnotations', { action: 'deleteAnnotations', ids }, async () => {
       const want = new Set(ids);
       const result = await chrome.storage.local.get(['annotations']);
       await chrome.storage.local.set({ annotations: (result.annotations || []).filter(a => !want.has(a.id)) });
-      return true;
-    }
+    });
   }
 
   // Stores a hover-preview picture; the background drops it if the annotation is gone
   async function saveThumbnail(id, thumb) {
+    if (!contextAlive()) return false;
     try {
       const r = await chrome.runtime.sendMessage({ action: 'saveThumbnail', id, thumb });
       return !!(r && r.success && r.saved);
@@ -147,19 +168,11 @@ var VibeAPI = (() => {
     }
   }
 
-  async function deleteAnnotation(id) {
-    try {
-      const r = await chrome.runtime.sendMessage({ action: 'deleteAnnotation', id });
-      if (!r || !r.success) throw new Error(r?.error || 'delete failed');
-      return true;
-    } catch (e) {
-      console.warn('deleteAnnotation bg failed, using storage fallback', e);
+  function deleteAnnotation(id) {
+    return write('deleteAnnotation', { action: 'deleteAnnotation', id }, async () => {
       const result = await chrome.storage.local.get(['annotations']);
-      const all = result.annotations || [];
-      const filtered = all.filter(a => a.id !== id);
-      await chrome.storage.local.set({ annotations: filtered });
-      return true;
-    }
+      await chrome.storage.local.set({ annotations: (result.annotations || []).filter(a => a.id !== id) });
+    });
   }
 
   // --- Storage listeners ---
@@ -317,6 +330,7 @@ var VibeAPI = (() => {
     loadSiteAnnotations,
     deleteAnnotations,
     saveThumbnail,
+    contextAlive,
     isSameSite,
     getTabId,
     saveAnnotation,

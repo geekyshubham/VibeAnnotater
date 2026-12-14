@@ -405,7 +405,7 @@ var VibeAnnotationPopover = (() => {
       deleteBtn.addEventListener('click', async () => {
         const skip = await VibeAPI.getSkipDeleteConfirm();
         if (!skip && !(await showConfirm(root, 'Delete annotation?', 'This cannot be undone.'))) return;
-        await VibeAPI.deleteAnnotation(existingAnnotation.id);
+        if (!(await VibeAPI.deleteAnnotation(existingAnnotation.id))) return; // extension reloaded: see banner
         VibeEvents.emit('annotation:deleted', { id: existingAnnotation.id, annotation: existingAnnotation });
         dismiss(true, true);
       });
@@ -432,7 +432,8 @@ var VibeAnnotationPopover = (() => {
           },
           updated_at: new Date().toISOString()
         };
-        await VibeAPI.updateAnnotation(existingAnnotation.id, updates);
+        // On failure (extension reloaded) the popover stays open, so the comment isn't lost
+        if (!(await VibeAPI.updateAnnotation(existingAnnotation.id, updates))) return;
         VibeEvents.emit('annotation:updated', { id: existingAnnotation.id, comment, updates });
       } else {
         const primary = list[0].context;
@@ -440,7 +441,7 @@ var VibeAnnotationPopover = (() => {
         annotation.selection_mode = meta?.mode || 'multi';
         annotation.elements = elements;
         if (meta?.region) annotation.region = meta.region;
-        await VibeAPI.saveAnnotation(annotation);
+        if (!(await VibeAPI.saveAnnotation(annotation))) return;
         VibeEvents.emit('annotation:saved', { annotation, element: list[0].element });
       }
       dismiss(true, true);
@@ -786,7 +787,7 @@ var VibeAnnotationPopover = (() => {
       deleteBtn.addEventListener('click', async () => {
         const skip = await VibeAPI.getSkipDeleteConfirm();
         if (skip) {
-          await VibeAPI.deleteAnnotation(existingAnnotation.id);
+          if (!(await VibeAPI.deleteAnnotation(existingAnnotation.id))) return;
           VibeEvents.emit('annotation:deleted', { id: existingAnnotation.id });
           activeExistingAnnotation = null;
           dismiss(true);
@@ -794,7 +795,7 @@ var VibeAnnotationPopover = (() => {
         }
         const confirmed = await showConfirm(root, 'Delete annotation?', 'This cannot be undone.');
         if (confirmed) {
-          await VibeAPI.deleteAnnotation(existingAnnotation.id);
+          if (!(await VibeAPI.deleteAnnotation(existingAnnotation.id))) return;
           VibeEvents.emit('annotation:deleted', { id: existingAnnotation.id, annotation: existingAnnotation });
           activeExistingAnnotation = null;
           dismiss(true);
@@ -809,7 +810,8 @@ var VibeAnnotationPopover = (() => {
 
       if (isEdit) {
         const updates = { comment, updated_at: new Date().toISOString(), pending_changes: pendingChanges };
-        await VibeAPI.updateAnnotation(existingAnnotation.id, updates);
+        // On failure (extension reloaded) the popover stays open, so the comment isn't lost
+        if (!(await VibeAPI.updateAnnotation(existingAnnotation.id, updates))) return;
         VibeEvents.emit('annotation:updated', { id: existingAnnotation.id, comment, pending_changes: pendingChanges });
       } else {
         const annotation = buildAnnotation(context, comment, pendingChanges);
@@ -817,7 +819,7 @@ var VibeAnnotationPopover = (() => {
           const r = targetElement.getBoundingClientRect();
           annotation.badge_offset = { x: clickX - r.left, y: clickY - r.top };
         }
-        await VibeAPI.saveAnnotation(annotation);
+        if (!(await VibeAPI.saveAnnotation(annotation))) return;
         VibeEvents.emit('annotation:saved', { annotation, element: targetElement });
       }
 

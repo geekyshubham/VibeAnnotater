@@ -1385,6 +1385,31 @@ kbd {
 }
 .vibe-cp-comment.empty { color: var(--v-text-muted); font-style: italic; }
 
+/* Shown when the extension was reloaded under an open page */
+.vibe-reload-notice {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 12px 12px 12px 16px;
+  transform: translateX(-50%);
+  background: var(--v-surface-1);
+  border: 1px solid var(--v-outline);
+  border-radius: var(--v-radius-lg);
+  box-shadow: var(--v-shadow-lg);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--v-text-secondary);
+  pointer-events: auto;
+}
+.vibe-reload-text strong { color: var(--v-text-primary); font-weight: 600; }
+.vibe-reload-btn { flex-shrink: 0; }
+
 /* Box drawn over copied elements (in our layer, so the page's own styles are untouched) */
 .vibe-flash-box {
   position: fixed;

@@ -211,7 +211,9 @@ var VibeThumb = (() => {
     if (cache.has(id)) return Promise.resolve(cache.get(id));
     if (loading.has(id)) return loading.get(id);
     const key = `vibeThumb:${id}`;
-    const p = chrome.storage.local.get([key])
+    let read;
+    try { read = chrome.storage.local.get([key]); } catch { read = Promise.reject(); } // orphaned context throws synchronously
+    const p = read
       .then(r => valid(r[key]), () => null)
       .then(t => { cache.set(id, t); loading.delete(id); return t; });
     loading.set(id, p);

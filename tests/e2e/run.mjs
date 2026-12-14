@@ -398,6 +398,22 @@ const leftKeys = await sw.evaluate(async () => {
 });
 check('Delete all on the site clears pins for good', pinsSoon === 0 && (await pins()) === 0 && leftKeys.annotations === 0, `pins ${pinsSoon}/${await pins()} stored ${leftKeys.annotations}`);
 check('deleted annotations take their thumbnails with them', leftKeys.thumbs === 0, String(leftKeys.thumbs));
+
+// 18. The extension is reloaded (e.g. Load unpacked again) while this page stays open: the old
+// content script is orphaned. Saving must not throw or lose the comment; it asks for a reload.
+await sw.evaluate(() => { setTimeout(() => chrome.runtime.reload(), 50); }).catch(() => {});
+await page.waitForTimeout(1500);
+await startInspect();
+p = await center('#p2panel');
+await page.mouse.click(p.x, p.y);
+await shadow('.vibe-popover .vibe-textarea').waitFor({ timeout: 3000 });
+await page.keyboard.type('Unsaved after reload');
+await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter');
+await page.waitForTimeout(600);
+const kept = await shadow('.vibe-popover .vibe-textarea').inputValue().catch(() => '');
+const notice = await shadow('.vibe-reload-notice').count();
+await page.screenshot({ path: path.join(OUT, '9-reload-notice.png') });
+check('after an extension reload, saving keeps the comment and asks for a page reload', notice === 1 && kept === 'Unsaved after reload', `notice=${notice} kept="${kept}"`);
 await ctx.close();
 server.close();
 const failed = results.filter(r => !r.ok).length;
